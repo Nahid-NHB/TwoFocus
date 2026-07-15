@@ -1,0 +1,9 @@
+node_modules/
+dist/
+public/icons/
+public/fonts/
+*.local
+.DS_Store
+playwright-report/
+test-results/
+coverage/

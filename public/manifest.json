@@ -1,0 +1,75 @@
+{
+  "manifest_version": 3,
+  "name": "TwoFocus — Accessibility Assistant",
+  "version": "1.0.0",
+  "description": "AI-powered accessibility assistant for visual, cognitive, reading, and motor impairments. Read, focus, and browse comfortably.",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "TwoFocus — Accessibility Assistant"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "options_page": "options.html",
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting",
+    "sidePanel",
+    "contextMenus",
+    "tabs",
+    "alarms"
+  ],
+  "host_permissions": ["<all_urls>"],
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "commands": {
+    "open-command-palette": {
+      "suggested_key": { "default": "Ctrl+Shift+P", "mac": "Command+Shift+P" },
+      "description": "Open the TwoFocus command palette"
+    },
+    "toggle-focus-mode": {
+      "suggested_key": { "default": "Alt+Shift+F" },
+      "description": "Toggle Focus Mode (reader view)"
+    },
+    "read-aloud": {
+      "suggested_key": { "default": "Alt+Shift+R" },
+      "description": "Read page or selection aloud / stop reading"
+    },
+    "toggle-toolbar": {
+      "suggested_key": { "default": "Alt+Shift+T" },
+      "description": "Toggle the floating accessibility toolbar"
+    },
+    "toggle-reading-guide": {
+      "description": "Toggle the reading guide"
+    },
+    "toggle-voice-control": {
+      "description": "Start or stop voice control"
+    }
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["fonts/*.woff2"],
+      "matches": ["http://*/*", "https://*/*"]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
+}
