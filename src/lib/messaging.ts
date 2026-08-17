@@ -40,6 +40,8 @@ export type RuntimeBroadcast = { type: 'tf:sidepanel-intent'; intent: SidepanelI
 export interface SidepanelIntent {
   action: 'summarize' | 'explain' | 'simplify' | 'translate' | 'ask';
   text?: string;
+  /** Optional target language override for the `translate` action (BCP-47, e.g. 'en'). */
+  targetLanguage?: string;
 }
 
 export type AnyMessage = ContentMessage | BackgroundMessage | RuntimeBroadcast;

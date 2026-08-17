@@ -1,4 +1,5 @@
 import type { Settings } from '@/lib/types';
+import { sendToBackground } from '@/lib/messaging';
 import { patchSettings } from '@/storage/settings';
 import { clamp } from '@/utils';
 import { toggleFocusMode } from './focus-mode';
@@ -33,6 +34,8 @@ const I = {
     '<svg viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="6" rx="1.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M3 4h18M3 20h18" stroke="currentColor" stroke-width="1.5" opacity="0.5"/></svg>',
   moon: '<svg viewBox="0 0 24 24"><path d="M20 13A8 8 0 1111 4a6.5 6.5 0 009 9z" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></svg>',
   mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="2" fill="none"/><path d="M5 11a7 7 0 0014 0M12 18v3" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
+  translate:
+    '<svg viewBox="0 0 24 24"><path d="M3 5h12M9 3v2M11 5c0 4.5-3.5 8-8 8M5.5 9.5C7 13 9 15 12 16M14 21l5-11 5 11M16 17h6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   close:
     '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
   grip: '<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.4" fill="currentColor"/><circle cx="15" cy="6" r="1.4" fill="currentColor"/><circle cx="9" cy="12" r="1.4" fill="currentColor"/><circle cx="15" cy="12" r="1.4" fill="currentColor"/><circle cx="9" cy="18" r="1.4" fill="currentColor"/><circle cx="15" cy="18" r="1.4" fill="currentColor"/></svg>',
@@ -103,6 +106,28 @@ const BUTTONS: ToolbarButton[] = [
     svg: I.mic,
     isActive: () => isVoiceRunning(),
     onClick: (s) => toggleVoiceControl(s),
+  },
+  {
+    id: 'translate-en',
+    label: 'Translate selection to English',
+    svg: I.translate,
+    onClick: () => {
+      // Selection must be read at click time — toolbar buttons fire later.
+      const selection = window.getSelection()?.toString().trim() ?? '';
+      if (!selection) {
+        // Still open the side panel so the user sees the friendly "Select some
+        // text" hint rather than silently doing nothing.
+        void sendToBackground({
+          type: 'tf:open-sidepanel',
+          intent: { action: 'translate', targetLanguage: 'en' },
+        });
+        return;
+      }
+      void sendToBackground({
+        type: 'tf:open-sidepanel',
+        intent: { action: 'translate', text: selection, targetLanguage: 'en' },
+      });
+    },
   },
   {
     id: 'hide',

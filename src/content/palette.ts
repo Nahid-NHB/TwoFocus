@@ -83,6 +83,16 @@ const ACTIONS: PaletteAction[] = [
       void sendToBackground({ type: 'tf:open-sidepanel', intent: { action: 'summarize' } }),
   },
   {
+    title: 'Translate selection to English',
+    run: () => {
+      const selection = window.getSelection()?.toString().trim() ?? '';
+      void sendToBackground({
+        type: 'tf:open-sidepanel',
+        intent: { action: 'translate', text: selection, targetLanguage: 'en' },
+      });
+    },
+  },
+  {
     title: 'Open TwoFocus settings',
     run: () => void sendToBackground({ type: 'tf:open-options' }),
   },

@@ -117,9 +117,14 @@ export function AssistantTab({ settings }: AssistantTabProps) {
         case 'simplify':
           void withText((t) => simplify(t), 'Simplified');
           break;
-        case 'translate':
-          void withText((t) => translate(t, targetLang), 'Translation');
+        case 'translate': {
+          // Honor a target-language override carried by the intent (e.g. toolbar
+          // button → English) without waiting for state to flush.
+          const lang = intent.targetLanguage ?? targetLang;
+          if (intent.targetLanguage) setTargetLang(intent.targetLanguage);
+          void withText((t) => translate(t, lang), 'Translation');
           break;
+        }
         case 'ask':
           break;
       }
