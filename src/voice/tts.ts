@@ -5,7 +5,39 @@ import { splitSentences } from '@/ai/extractive';
  * Text-to-speech engine. Reads the article (or selection) sentence by
  * sentence, highlighting the sentence being spoken via the CSS Custom
  * Highlight API (no DOM mutation).
+ *
+ * A small subscriber interface (TtsEvents) lets UI surfaces — the
+ * floating mini-player, the popup, the side panel, and any other
+ * listener — keep their controls in sync without each one having to
+ * poll the engine state.
  */
+
+export type TtsSource =
+  | { kind: 'page'; title: string; url: string }
+  | { kind: 'selection'; title: string; url: string };
+
+export interface TtsState {
+  /** True when the engine has something queued (playing or paused). */
+  active: boolean;
+  /** True when utterances are flowing through speechSynthesis. */
+  playing: boolean;
+  /** True when the user has paused. */
+  paused: boolean;
+  /** Total number of sentences queued. */
+  total: number;
+  /** Index of the sentence currently being spoken (0-based). */
+  index: number;
+  /** Source the engine is currently reading, if any. */
+  source: TtsSource | null;
+  /** Current speech rate (1 = normal). Mirrored from settings. */
+  rate: number;
+  /** Epoch ms when the sleep timer ends (0 = none). */
+  sleepEndsAt: number;
+}
+
+export interface TtsEvents {
+  state: TtsState;
+}
 
 interface SpeechChunk {
   text: string;
@@ -19,8 +51,36 @@ let index = 0;
 let speaking = false;
 let paused = false;
 let currentSettings: Settings | null = null;
+let currentSource: TtsSource | null = null;
+let sleepEndsAt = 0;
+let sleepTimer: ReturnType<typeof setTimeout> | null = null;
 
 const HIGHLIGHT_NAME = 'tf-speaking';
+const subscribers = new Set<(state: TtsState) => void>();
+
+function emit(): void {
+  const state = snapshot();
+  for (const fn of subscribers) fn(state);
+}
+
+export function subscribeTts(fn: (state: TtsState) => void): () => void {
+  subscribers.add(fn);
+  fn(snapshot());
+  return () => subscribers.delete(fn);
+}
+
+export function snapshot(): TtsState {
+  return {
+    active: speaking,
+    playing: speaking && !paused,
+    paused,
+    total: queue.length,
+    index,
+    source: currentSource,
+    rate: currentSettings?.tts.rate ?? 1,
+    sleepEndsAt,
+  };
+}
 
 function supportsHighlights(): boolean {
   return typeof CSS !== 'undefined' && 'highlights' in CSS;
@@ -102,6 +162,10 @@ function collectPageChunks(): SpeechChunk[] {
   return chunks;
 }
 
+function collectFromElement(root: Element): SpeechChunk[] {
+  return rangesForBlock(root);
+}
+
 function pickVoice(settings: Settings): SpeechSynthesisVoice | null {
   const voices = speechSynthesis.getVoices();
   if (settings.tts.voiceURI) {
@@ -109,6 +173,14 @@ function pickVoice(settings: Settings): SpeechSynthesisVoice | null {
     if (chosen) return chosen;
   }
   return voices.find((v) => v.default) ?? voices[0] ?? null;
+}
+
+function clearSleepTimer(): void {
+  if (sleepTimer) {
+    clearTimeout(sleepTimer);
+    sleepTimer = null;
+  }
+  sleepEndsAt = 0;
 }
 
 function speakNext(): void {
@@ -132,31 +204,51 @@ function speakNext(): void {
   chunk.block?.scrollIntoView({ block: 'center', behavior: 'auto' });
   utterance.onend = () => {
     index++;
+    emit();
     speakNext();
   };
   utterance.onerror = () => {
     index++;
+    emit();
     speakNext();
   };
   speechSynthesis.speak(utterance);
+  emit();
 }
 
-export function readPage(settings: Settings): void {
+export function readPage(settings: Settings, startAt?: number): void {
   stopReading();
   currentSettings = settings;
   queue = collectPageChunks();
   if (queue.length === 0) return;
-  index = 0;
+  index = clampIndex(startAt ?? 0, queue.length);
+  currentSource = { kind: 'page', title: document.title, url: location.href };
   speaking = true;
   paused = false;
   speakNext();
 }
 
-export function readSelection(settings: Settings): void {
+/**
+ * Read from a specific DOM element (paragraph, heading, etc.). Used by
+ * "Read from here" — pass the element the user clicked or selected.
+ */
+export function readFromElement(el: Element, settings: Settings): void {
+  stopReading();
+  currentSettings = settings;
+  queue = collectFromElement(el);
+  if (queue.length === 0) return;
+  index = 0;
+  currentSource = { kind: 'page', title: document.title, url: location.href };
+  speaking = true;
+  paused = false;
+  speakNext();
+}
+
+export function readSelection(settings: Settings, startAt?: number): void {
   const selection = window.getSelection();
   const text = selection?.toString().trim();
   if (!text) {
-    readPage(settings);
+    readPage(settings, startAt);
     return;
   }
   stopReading();
@@ -165,7 +257,8 @@ export function readSelection(settings: Settings): void {
   queue = splitSentences(text).map((sentence) => ({ text: sentence, range: null, block: null }));
   if (queue.length === 0) queue = [{ text, range: null, block: null }];
   if (settings.tts.highlight && range) setHighlight(range);
-  index = 0;
+  index = clampIndex(startAt ?? 0, queue.length);
+  currentSource = { kind: 'selection', title: document.title, url: location.href };
   speaking = true;
   paused = false;
   speakNext();
@@ -175,6 +268,7 @@ export function pauseReading(): void {
   if (speaking && !paused) {
     paused = true;
     speechSynthesis.pause();
+    emit();
   }
 }
 
@@ -182,16 +276,21 @@ export function resumeReading(): void {
   if (speaking && paused) {
     paused = false;
     speechSynthesis.resume();
+    emit();
   }
 }
 
 export function stopReading(): void {
+  const wasActive = speaking;
   speaking = false;
   paused = false;
   queue = [];
   index = 0;
+  currentSource = null;
+  clearSleepTimer();
   speechSynthesis.cancel();
   setHighlight(null);
+  if (wasActive) emit();
 }
 
 export function isReading(): boolean {
@@ -202,6 +301,71 @@ export function toggleReading(settings: Settings): void {
   if (speaking) stopReading();
   else if (window.getSelection()?.toString().trim()) readSelection(settings);
   else readPage(settings);
+}
+
+/** Skip ahead one sentence. */
+export function skipNext(): void {
+  if (!speaking || index >= queue.length - 1) return;
+  speechSynthesis.cancel();
+  index++;
+  speakNext();
+}
+
+/** Skip back one sentence; if we're more than 1s into the current
+ *  sentence, just restart it. */
+export function skipPrev(): void {
+  if (!speaking || index <= 0) return;
+  speechSynthesis.cancel();
+  index--;
+  speakNext();
+}
+
+export function jumpTo(targetIndex: number): void {
+  if (!speaking || queue.length === 0) return;
+  const clamped = clampIndex(targetIndex, queue.length);
+  if (clamped === index) return;
+  speechSynthesis.cancel();
+  index = clamped;
+  speakNext();
+}
+
+/** Update the rate immediately and re-queue the current sentence. */
+export function setRate(settings: Settings, rate: number): void {
+  if (currentSettings) {
+    currentSettings = { ...currentSettings, tts: { ...currentSettings.tts, rate } };
+  } else {
+    currentSettings = settings;
+  }
+  if (speaking) {
+    speechSynthesis.cancel();
+    speakNext();
+  }
+  emit();
+}
+
+/** Set a sleep timer. Pass 0 / undefined to cancel. */
+export function setSleepTimer(minutes: number): void {
+  clearSleepTimer();
+  if (minutes <= 0) {
+    emit();
+    return;
+  }
+  sleepEndsAt = Date.now() + minutes * 60_000;
+  sleepTimer = setTimeout(
+    () => {
+      sleepEndsAt = 0;
+      sleepTimer = null;
+      stopReading();
+      emit();
+    },
+    minutes * 60_000,
+  );
+  emit();
+}
+
+function clampIndex(value: number, total: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(total - 1, Math.max(0, Math.floor(value)));
 }
 
 /** Small helper for spoken feedback (voice control confirmations). */

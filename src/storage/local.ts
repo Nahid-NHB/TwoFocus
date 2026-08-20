@@ -18,7 +18,14 @@ export const IDLE_POMODORO: PomodoroState = {
 };
 
 function emptyDay(date: string): DayStats {
-  return { date, browsingSeconds: 0, readingSeconds: 0, sessionsCompleted: 0, pagesVisited: 0 };
+  return {
+    date,
+    browsingSeconds: 0,
+    readingSeconds: 0,
+    ttsSeconds: 0,
+    sessionsCompleted: 0,
+    pagesVisited: 0,
+  };
 }
 
 export async function getStats(days = 7): Promise<DayStats[]> {
@@ -43,6 +50,7 @@ export async function bumpStats(patch: Partial<Omit<DayStats, 'date'>>): Promise
     ...day,
     browsingSeconds: day.browsingSeconds + (patch.browsingSeconds ?? 0),
     readingSeconds: day.readingSeconds + (patch.readingSeconds ?? 0),
+    ttsSeconds: day.ttsSeconds + (patch.ttsSeconds ?? 0),
     sessionsCompleted: day.sessionsCompleted + (patch.sessionsCompleted ?? 0),
     pagesVisited: day.pagesVisited + (patch.pagesVisited ?? 0),
   };

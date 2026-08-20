@@ -88,6 +88,7 @@ chrome.runtime.onMessage.addListener((message: BackgroundMessage, sender, sendRe
       void bumpStats({
         browsingSeconds: message.browsingSeconds ?? 0,
         readingSeconds: message.readingSeconds ?? 0,
+        ttsSeconds: message.ttsSeconds ?? 0,
         pagesVisited: message.pagesVisited ?? 0,
       }).then(() => sendResponse(true));
       return true;

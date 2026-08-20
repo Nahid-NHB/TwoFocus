@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Bookmark, Highlighter, Pause, Play, Square, Trash2, Volume2 } from 'lucide-react';
+import {
+  Bookmark,
+  Highlighter,
+  Pause,
+  Play,
+  SkipBack,
+  SkipForward,
+  Square,
+  Trash2,
+  Volume2,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { sendToActiveTab } from '@/lib/messaging';
@@ -142,6 +152,32 @@ export function ReaderTab() {
             onClick={() => void sendToActiveTab({ type: 'tf:tts', action: 'stop' })}
           >
             <Square /> Stop
+          </Button>
+        </div>
+        <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void sendToActiveTab({ type: 'tf:tts', action: 'prev' })}
+          >
+            <SkipBack /> Prev
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void sendToActiveTab({ type: 'tf:tts', action: 'next' })}
+          >
+            <SkipForward /> Next
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() =>
+              void sendToActiveTab({ type: 'tf:tts', action: 'read-from-here' })
+            }
+            title="Read from the current paragraph"
+          >
+            From here
           </Button>
         </div>
         <Button

@@ -9,15 +9,19 @@ import { applyMotor } from './motor';
 import { applySeizureGuard } from './seizure-guard';
 import { applyProgressBar, startTracking } from './progress';
 import { applyToolbar, toggleToolbar } from './toolbar';
+import { applyPlayer } from './player';
 import { toggleFocusMode } from './focus-mode';
 import { openPalette, updatePaletteSettings } from './palette';
 import { getPageContent } from './extract';
 import { highlightSelection, restoreHighlights } from './highlights';
 import {
   pauseReading,
+  readFromElement,
   readPage,
   readSelection,
   resumeReading,
+  skipNext,
+  skipPrev,
   stopReading,
   toggleReading,
 } from '@/voice/tts';
@@ -44,6 +48,7 @@ function applyAll(next: Settings): void {
   applySeizureGuard(next);
   applyProgressBar(next);
   applyToolbar(next);
+  applyPlayer(next);
   updateVoiceSettings(next);
   updatePaletteSettings(next);
 }
@@ -90,6 +95,40 @@ function handleMessage(
         case 'toggle':
           toggleReading(settings);
           break;
+        case 'next':
+          skipNext();
+          break;
+        case 'prev':
+          skipPrev();
+          break;
+        case 'read-from-here': {
+          // Prefer the selection's anchor; fall back to the active element
+          // or a heuristic paragraph search.
+          let target: Element | null = null;
+          const sel = window.getSelection();
+          if (sel && sel.rangeCount > 0) {
+            const range = sel.getRangeAt(0);
+            const node = range.commonAncestorContainer;
+            const container: Element | null =
+              node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
+            target = container
+              ? container.closest<Element>(
+                  'p, li, h1, h2, h3, h4, h5, h6, blockquote, article, section',
+                )
+              : null;
+          }
+          if (!target) {
+            const active = document.activeElement as Element | null | undefined;
+            target = active
+              ? active.closest<Element>(
+                  'p, li, h1, h2, h3, h4, h5, h6, blockquote, article, section',
+                )
+              : null;
+          }
+          if (target) readFromElement(target, settings);
+          else readPage(settings);
+          break;
+        }
       }
       sendResponse(true);
       return false;

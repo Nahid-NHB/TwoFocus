@@ -53,6 +53,8 @@ export const DEFAULT_SETTINGS: Settings = {
     volume: 1,
     voiceURI: '',
     highlight: true,
+    miniPlayer: true,
+    sleepMinutes: 0,
   },
   ai: {
     enabled: true,

@@ -6,7 +6,16 @@ import type { A11yReport, PageContent } from './types';
  * chrome.storage instead. Messages are for imperative, one-shot actions.
  */
 
-export type TtsAction = 'read-page' | 'read-selection' | 'pause' | 'resume' | 'stop' | 'toggle';
+export type TtsAction =
+  | 'read-page'
+  | 'read-selection'
+  | 'pause'
+  | 'resume'
+  | 'stop'
+  | 'toggle'
+  | 'next'
+  | 'prev'
+  | 'read-from-here';
 export type VoiceAction = 'start' | 'stop' | 'toggle';
 
 /** Sent to a tab's content script. */
@@ -31,6 +40,7 @@ export type BackgroundMessage =
       type: 'tf:track';
       browsingSeconds?: number;
       readingSeconds?: number;
+      ttsSeconds?: number;
       pagesVisited?: number;
     };
 

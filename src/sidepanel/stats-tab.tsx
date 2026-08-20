@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, Clock, Flame, Globe } from 'lucide-react';
+import { BookOpen, Clock, Flame, Globe, Headphones } from 'lucide-react';
 import { usePomodoro } from '@/hooks/use-pomodoro';
 import { Button } from '@/components/ui/button';
 import type { DayStats } from '@/lib/types';
@@ -118,6 +118,11 @@ export function StatsTab() {
           icon={<BookOpen aria-hidden="true" />}
           label="Reading today"
           value={formatDuration(today?.readingSeconds ?? 0)}
+        />
+        <StatTile
+          icon={<Headphones aria-hidden="true" />}
+          label="Listening today"
+          value={formatDuration(today?.ttsSeconds ?? 0)}
         />
         <StatTile
           icon={<Flame aria-hidden="true" />}

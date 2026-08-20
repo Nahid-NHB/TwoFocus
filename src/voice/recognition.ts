@@ -1,7 +1,7 @@
 import type { Settings } from '@/lib/types';
 import { sendToBackground } from '@/lib/messaging';
 import { showBanner } from '@/content/banner';
-import { pauseReading, readPage, resumeReading, speakFeedback, stopReading } from './tts';
+import { pauseReading, readPage, resumeReading, setSleepTimer, skipNext, skipPrev, speakFeedback, stopReading } from './tts';
 
 /**
  * Hands-free voice control built on the Web Speech API.
@@ -158,6 +158,11 @@ const COMMANDS: VoiceCommand[] = [
   { phrases: ['stop reading', 'stop'], run: () => (stopReading(), 'Stopped') },
   { phrases: ['pause'], run: () => (pauseReading(), 'Paused') },
   { phrases: ['resume', 'continue'], run: () => (resumeReading(), 'Resuming') },
+  { phrases: ['next sentence', 'skip'], run: () => (skipNext(), 'Next sentence') },
+  { phrases: ['previous sentence', 'back'], run: () => (skipPrev(), 'Previous sentence') },
+  { phrases: ['sleep in 15 minutes', 'sleep timer 15'], run: () => (setSleepTimer(15), 'Sleeping in 15 minutes') },
+  { phrases: ['sleep in 30 minutes', 'sleep timer 30'], run: () => (setSleepTimer(30), 'Sleeping in 30 minutes') },
+  { phrases: ['cancel sleep timer', 'cancel sleep'], run: () => (setSleepTimer(0), 'Sleep timer cancelled') },
 ];
 
 function matchCommand(transcript: string): { command: VoiceCommand; arg: string } | null {

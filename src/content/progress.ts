@@ -1,6 +1,7 @@
 import type { Settings } from '@/lib/types';
 import { sendToBackground } from '@/lib/messaging';
 import { addReadingMinutes, upsertReadingEntry } from '@/storage/local';
+import { isReading } from '@/voice/tts';
 import { throttle } from '@/utils';
 
 /**
@@ -68,6 +69,11 @@ export function startTracking(): void {
     if (progressFraction() > 0.02) {
       void sendToBackground({ type: 'tf:track', readingSeconds: HEARTBEAT_SECONDS });
       void addReadingMinutes(location.href, HEARTBEAT_SECONDS / 60).catch(() => undefined);
+    }
+    // Track listen time separately so the user can see how much of
+    // their reading time was consumed by the read-aloud engine.
+    if (isReading()) {
+      void sendToBackground({ type: 'tf:track', ttsSeconds: HEARTBEAT_SECONDS });
     }
   }, HEARTBEAT_SECONDS * 1000);
 }

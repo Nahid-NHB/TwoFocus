@@ -12,6 +12,7 @@ const MENU_IDS = {
   simplifySelection: 'tf-simplify-selection',
   translateSelection: 'tf-translate-selection',
   readSelection: 'tf-read-selection',
+  readFromHere: 'tf-read-from-here',
 } as const;
 
 export function createContextMenus(): void {
@@ -45,6 +46,11 @@ export function createContextMenus(): void {
       id: MENU_IDS.readSelection,
       title: 'Read aloud',
       contexts: ['selection'],
+    });
+    chrome.contextMenus.create({
+      id: MENU_IDS.readFromHere,
+      title: 'Read from here',
+      contexts: ['page', 'selection'],
     });
   });
 }
@@ -95,6 +101,9 @@ export function registerContextMenuHandler(): void {
         break;
       case MENU_IDS.readSelection:
         void chrome.tabs.sendMessage(tabId, { type: 'tf:tts', action: 'read-selection' });
+        break;
+      case MENU_IDS.readFromHere:
+        void chrome.tabs.sendMessage(tabId, { type: 'tf:tts', action: 'read-from-here' });
         break;
     }
   });

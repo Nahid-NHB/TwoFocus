@@ -72,6 +72,10 @@ export interface TtsSettings {
   voiceURI: string;
   /** Highlight the sentence currently being spoken. */
   highlight: boolean;
+  /** Show the in-page mini-player while reading. */
+  miniPlayer: boolean;
+  /** Sleep timer in minutes (0 = off). Persisted between sessions. */
+  sleepMinutes: number;
 }
 
 export interface AiSettings {
@@ -150,6 +154,8 @@ export interface DayStats {
   date: string;
   browsingSeconds: number;
   readingSeconds: number;
+  /** Time spent with the read-aloud engine actively producing speech. */
+  ttsSeconds: number;
   sessionsCompleted: number;
   pagesVisited: number;
 }

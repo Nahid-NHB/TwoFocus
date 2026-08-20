@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Mic, Square, Volume2 } from 'lucide-react';
+import { Mic, Pause, Play, SkipBack, SkipForward, Square, Volume2 } from 'lucide-react';
 import { FeatureCard } from '@/components/feature-card';
 import { LabeledSlider } from '@/components/labeled-slider';
 import { Button } from '@/components/ui/button';
@@ -41,6 +41,15 @@ function SubToggle({
   );
 }
 
+const SPEED_PRESETS = [0.75, 1, 1.25, 1.5, 1.75, 2];
+const SLEEP_OPTIONS: { label: string; value: number }[] = [
+  { label: 'Off', value: 0 },
+  { label: '5 min', value: 5 },
+  { label: '15 min', value: 15 },
+  { label: '30 min', value: 30 },
+  { label: '60 min', value: 60 },
+];
+
 export function SpeechTab({ settings, update }: TabProps) {
   const voices = useVoices();
   const t = settings.tts;
@@ -61,6 +70,8 @@ export function SpeechTab({ settings, update }: TabProps) {
             Alt+⇧+R
           </kbd>
         </div>
+
+        {/* Transport */}
         <div className="mt-3 grid grid-cols-3 gap-2">
           <Button
             size="sm"
@@ -69,7 +80,7 @@ export function SpeechTab({ settings, update }: TabProps) {
               window.close();
             }}
           >
-            Read page
+            <Play /> Read
           </Button>
           <Button
             size="sm"
@@ -89,6 +100,68 @@ export function SpeechTab({ settings, update }: TabProps) {
             <Square /> Stop
           </Button>
         </div>
+
+        {/* Sentence skip / playback */}
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void sendToActiveTab({ type: 'tf:tts', action: 'prev' })}
+            aria-label="Previous sentence"
+          >
+            <SkipBack /> Prev
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() =>
+              void sendToActiveTab({ type: 'tf:tts', action: 'pause' })
+            }
+            aria-label="Pause reading"
+          >
+            <Pause /> Pause
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() =>
+              void sendToActiveTab({ type: 'tf:tts', action: 'resume' })
+            }
+            aria-label="Resume reading"
+          >
+            <Play /> Resume
+          </Button>
+        </div>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="mt-1 w-full"
+          onClick={() => void sendToActiveTab({ type: 'tf:tts', action: 'next' })}
+        >
+          <SkipForward /> Next sentence
+        </Button>
+
+        {/* Quick speed presets */}
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-medium text-muted-foreground">Quick speed</span>
+          {SPEED_PRESETS.map((r) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => update({ tts: { rate: r } })}
+              aria-pressed={Math.abs(t.rate - r) < 0.01}
+              className={
+                'rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors ' +
+                (Math.abs(t.rate - r) < 0.01
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'bg-transparent hover:bg-muted')
+              }
+            >
+              {r}×
+            </button>
+          ))}
+        </div>
+
         <div className="mt-4 space-y-3">
           <LabeledSlider
             label="Speed"
@@ -132,10 +205,29 @@ export function SpeechTab({ settings, update }: TabProps) {
               ))}
             </Select>
           </label>
+          <label className="flex items-center justify-between gap-3 text-xs font-medium">
+            Sleep timer
+            <Select
+              className="w-32"
+              value={String(t.sleepMinutes)}
+              onChange={(e) => update({ tts: { sleepMinutes: Number(e.target.value) } })}
+            >
+              {SLEEP_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          </label>
           <SubToggle
             label="Highlight spoken sentence"
             checked={t.highlight}
             onChange={(highlight) => update({ tts: { highlight } })}
+          />
+          <SubToggle
+            label="Show in-page mini-player"
+            checked={t.miniPlayer}
+            onChange={(miniPlayer) => update({ tts: { miniPlayer } })}
           />
         </div>
       </div>
