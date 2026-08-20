@@ -23,6 +23,7 @@ import {
   skipNext,
   skipPrev,
   stopReading,
+  subscribeTts,
   toggleReading,
 } from '@/voice/tts';
 import {
@@ -163,6 +164,45 @@ async function main(): Promise<void> {
 
   startTracking();
   void restoreHighlights();
+  checkPendingPlay(initial);
+  watchListenCompletion();
+}
+
+/** Send a `tf:listen-complete` to the background when read-aloud
+ *  finishes naturally (queue exhausted). User-initiated stops fire
+ *  via `stopReading()` directly so we don't double-fire. */
+function watchListenCompletion(): void {
+  let wasActive = false;
+  subscribeTts((state) => {
+    const isActive = state.active;
+    if (wasActive && !isActive && state.source?.url) {
+      void chrome.runtime.sendMessage({
+        type: 'tf:listen-complete',
+        url: state.source.url,
+      });
+    }
+    wasActive = isActive;
+  });
+}
+
+/** If the background left a pending-play entry for this URL, start
+ *  read-aloud now. The entry is consumed on first match so a refresh
+ *  doesn't re-trigger. */
+async function checkPendingPlay(current: Settings): Promise<void> {
+  try {
+    const raw = await chrome.storage.session.get('tf-pending-play');
+    const pending = raw['tf-pending-play'] as { url: string; expiresAt: number } | undefined;
+    if (!pending) return;
+    if (Date.now() > pending.expiresAt) {
+      await chrome.storage.session.remove('tf-pending-play');
+      return;
+    }
+    if (pending.url !== location.href) return;
+    await chrome.storage.session.remove('tf-pending-play');
+    readPage(current);
+  } catch {
+    // ignore
+  }
 }
 
 void main();

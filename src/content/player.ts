@@ -1,5 +1,6 @@
 import type { Settings } from '@/lib/types';
 import { patchSettings } from '@/storage/settings';
+import { addToQueue, getQueue, removeFromQueue } from '@/storage/local';
 import {
   jumpTo,
   pauseReading,
@@ -42,6 +43,8 @@ const I = {
   close:
     '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
   grip: '<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.4" fill="currentColor"/><circle cx="15" cy="6" r="1.4" fill="currentColor"/><circle cx="9" cy="12" r="1.4" fill="currentColor"/><circle cx="15" cy="12" r="1.4" fill="currentColor"/><circle cx="9" cy="18" r="1.4" fill="currentColor"/><circle cx="15" cy="18" r="1.4" fill="currentColor"/></svg>',
+  bookmark: '<svg viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/></svg>',
+  bookmarkFilled: '<svg viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4z" fill="currentColor"/></svg>',
 };
 
 const SPEED_PRESETS = [0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -57,6 +60,7 @@ let host: HTMLElement | null = null;
 let shadow: ShadowRoot | null = null;
 let settings: Settings | null = null;
 let unsubscribe: (() => void) | null = null;
+let storageListener: ((changes: Record<string, chrome.storage.StorageChange>, area: chrome.storage.AreaName) => void) | null = null;
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
 let lastState: TtsState | null = null;
 
@@ -113,10 +117,19 @@ function styles(): string {
     .nav:hover { background: rgba(255,255,255,0.1); }
     .close:hover { background: rgba(255,255,255,0.12); }
     .close { width: 28px; height: 28px; margin-left: 4px; color: rgba(255,255,255,0.7); }
+    .queue {
+      all: unset; cursor: pointer; display: grid; place-items: center;
+      width: 32px; height: 32px; border-radius: 9px;
+      color: rgba(255,255,255,0.7);
+    }
+    .queue:hover { background: rgba(255,255,255,0.12); color: #fff; }
+    .queue[aria-pressed="true"] { color: #facc15; }
     @media (prefers-color-scheme: light) {
       .nav:hover { background: rgba(0,0,0,0.06); }
       .close:hover { background: rgba(0,0,0,0.08); }
       .close { color: rgba(0,0,0,0.55); }
+      .queue { color: rgba(0,0,0,0.55); }
+      .queue:hover { background: rgba(0,0,0,0.08); color: #1d1f27; }
     }
     .play svg, .nav svg, .close svg { width: 18px; height: 18px; }
     .play svg { width: 20px; height: 20px; }
@@ -341,6 +354,7 @@ function mount(): void {
           ).join('')}
         </div>
       </div>
+      <button class="queue" data-action="queue" aria-label="Save to listen queue" title="Save to listen queue">${I.bookmark}</button>
       <button class="close" aria-label="Close read aloud">${I.close}</button>
     </div>
   `;
@@ -362,6 +376,11 @@ function mount(): void {
     stopReading();
     void patchSettings({ tts: { miniPlayer: false } });
   });
+  wrap
+    .querySelector<HTMLButtonElement>('[data-action="queue"]')
+    ?.addEventListener('click', () => {
+      void toggleQueue();
+    });
 
   // Progress bar click → jump
   const bar = wrap.querySelector<HTMLDivElement>('.progress-bar');
@@ -518,6 +537,38 @@ function refreshSpeedMenuChecks(): void {
   });
 }
 
+async function isCurrentQueued(): Promise<boolean> {
+  const queue = await getQueue();
+  return queue.some((e) => e.url === location.href);
+}
+
+async function refreshQueueButton(): Promise<void> {
+  if (!shadow) return;
+  const btn = shadow.querySelector<HTMLButtonElement>('[data-action="queue"]');
+  if (!btn) return;
+  const queued = await isCurrentQueued();
+  btn.setAttribute('aria-pressed', String(queued));
+  btn.innerHTML = queued ? I.bookmarkFilled : I.bookmark;
+  btn.setAttribute(
+    'title',
+    queued ? 'Remove from listen queue' : 'Save to listen queue',
+  );
+  btn.setAttribute(
+    'aria-label',
+    queued ? 'Remove from listen queue' : 'Save to listen queue',
+  );
+}
+
+async function toggleQueue(): Promise<void> {
+  const queued = await isCurrentQueued();
+  if (queued) {
+    await removeFromQueue(location.href);
+  } else {
+    await addToQueue(location.href, document.title);
+  }
+  await refreshQueueButton();
+}
+
 export function applyPlayer(next: Settings): void {
   settings = next;
   if (!next.tts.miniPlayer) {
@@ -532,6 +583,13 @@ export function applyPlayer(next: Settings): void {
       refreshSpeedMenuChecks();
     });
   }
+  if (!storageListener) {
+    storageListener = (changes, area) => {
+      if (area === 'local' && changes['tf-reading']) void refreshQueueButton();
+    };
+    chrome.storage.onChanged.addListener(storageListener);
+  }
+  void refreshQueueButton();
   // Apply sleep timer if a previous value survived a reload.
   if (next.tts.sleepMinutes > 0) {
     setSleepTimer(next.tts.sleepMinutes);
@@ -542,6 +600,10 @@ function unmount(): void {
   if (unsubscribe) {
     unsubscribe();
     unsubscribe = null;
+  }
+  if (storageListener) {
+    chrome.storage.onChanged.removeListener(storageListener);
+    storageListener = null;
   }
   if (idleTimer) {
     clearTimeout(idleTimer);

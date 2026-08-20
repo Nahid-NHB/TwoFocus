@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Mic, Pause, Play, SkipBack, SkipForward, Square, Volume2 } from 'lucide-react';
+import { Headphones, Mic, Pause, Play, SkipBack, SkipForward, Square, Volume2 } from 'lucide-react';
 import { FeatureCard } from '@/components/feature-card';
 import { LabeledSlider } from '@/components/labeled-slider';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { sendToActiveTab } from '@/lib/messaging';
+import { addToQueue } from '@/storage/local';
 import type { DeepPartial, Settings } from '@/lib/types';
 
 interface TabProps {
@@ -53,6 +54,15 @@ const SLEEP_OPTIONS: { label: string; value: number }[] = [
 export function SpeechTab({ settings, update }: TabProps) {
   const voices = useVoices();
   const t = settings.tts;
+  const [savedToQueue, setSavedToQueue] = useState(false);
+
+  const saveCurrentToQueue = async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.url || !tab.url.startsWith('http')) return;
+    await addToQueue(tab.url, tab.title ?? '');
+    setSavedToQueue(true);
+    setTimeout(() => setSavedToQueue(false), 2000);
+  };
   return (
     <div className="space-y-2.5">
       <div className="rounded-2xl border bg-card p-3.5 shadow-soft">
@@ -161,6 +171,16 @@ export function SpeechTab({ settings, update }: TabProps) {
             </button>
           ))}
         </div>
+
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-2 w-full"
+          onClick={() => void saveCurrentToQueue()}
+          title="Save the current tab to your listen queue"
+        >
+          <Headphones /> {savedToQueue ? 'Saved!' : 'Save to listen queue'}
+        </Button>
 
         <div className="mt-4 space-y-3">
           <LabeledSlider

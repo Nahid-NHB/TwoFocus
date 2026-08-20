@@ -42,7 +42,12 @@ export type BackgroundMessage =
       readingSeconds?: number;
       ttsSeconds?: number;
       pagesVisited?: number;
-    };
+    }
+  | { type: 'tf:queue-add'; url: string; title?: string }
+  | { type: 'tf:queue-remove'; url: string }
+  | { type: 'tf:queue-play'; url: string }
+  | { type: 'tf:queue-list' }
+  | { type: 'tf:listen-complete'; url: string };
 
 /** Broadcast by background to extension pages (side panel). */
 export type RuntimeBroadcast = { type: 'tf:sidepanel-intent'; intent: SidepanelIntent };

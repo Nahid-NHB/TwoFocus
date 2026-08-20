@@ -181,6 +181,11 @@ export interface ReadingEntry {
   lastVisited: number;
   bookmarked: boolean;
   highlights: PageHighlight[];
+  /** Epoch ms when the user added this entry to the listen queue.
+   *  0 / undefined = not queued. */
+  queuedAt?: number;
+  /** Epoch ms when read-aloud last finished for this entry. */
+  listenedAt?: number;
 }
 
 // ---------------------------------------------------------------------------

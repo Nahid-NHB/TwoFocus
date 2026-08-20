@@ -1,5 +1,5 @@
 import type { BackgroundMessage } from '@/lib/messaging';
-import { bumpStats } from '@/storage/local';
+import { addToQueue, bumpStats, getQueue, markListened, removeFromQueue } from '@/storage/local';
 import { registerBlocker } from './blocker';
 import { createContextMenus, registerContextMenuHandler } from './context-menus';
 import {
@@ -92,10 +92,65 @@ chrome.runtime.onMessage.addListener((message: BackgroundMessage, sender, sendRe
         pagesVisited: message.pagesVisited ?? 0,
       }).then(() => sendResponse(true));
       return true;
+    case 'tf:queue-add':
+      void addToQueue(message.url, message.title).then(() => sendResponse(true));
+      return true;
+    case 'tf:queue-remove':
+      void removeFromQueue(message.url).then(() => sendResponse(true));
+      return true;
+    case 'tf:queue-list':
+      void getQueue().then((list) => sendResponse(list));
+      return true;
+    case 'tf:queue-play': {
+      void playQueueItem(message.url).then((ok) => sendResponse(ok));
+      return true;
+    }
+    case 'tf:listen-complete':
+      void markListened(message.url).then(() => sendResponse(true));
+      return true;
     default:
       return false;
   }
 });
+
+// ---------------------------------------------------------------------------
+// Listen queue: open a queued URL in a tab and start read-aloud there.
+// ---------------------------------------------------------------------------
+
+const PENDING_PLAY_KEY = 'tf-pending-play';
+const PLAY_TIMEOUT_MS = 15_000;
+
+interface PendingPlay {
+  url: string;
+  /** Epoch ms — after which we give up. */
+  expiresAt: number;
+}
+
+async function playQueueItem(url: string): Promise<boolean> {
+  // Reuse an existing tab for this URL if one is already open.
+  const existing = await chrome.tabs.query({ url });
+  const tab = existing[0] ?? (await chrome.tabs.create({ url, active: true }));
+  if (tab.id === undefined) return false;
+
+  // Tell the content script "play this URL when you're ready". It
+  // acknowledges by removing the pending marker.
+  const pending: PendingPlay = { url, expiresAt: Date.now() + PLAY_TIMEOUT_MS };
+  await chrome.storage.session.set({ [PENDING_PLAY_KEY]: pending });
+
+  // The content script will pick up the pending entry on its own (it
+  // watches storage.session). But if the tab already had the content
+  // script running, try sending a direct message immediately.
+  try {
+    await chrome.tabs.sendMessage(tab.id, {
+      type: 'tf:pending-play',
+      url,
+    });
+  } catch {
+    // Content script not yet attached (fresh tab). The polling loop
+    // in the content script will pick it up.
+  }
+  return true;
+}
 
 // ---------------------------------------------------------------------------
 // Feature registration

@@ -57,6 +57,7 @@ let sleepTimer: ReturnType<typeof setTimeout> | null = null;
 
 const HIGHLIGHT_NAME = 'tf-speaking';
 const subscribers = new Set<(state: TtsState) => void>();
+const completionListeners = new Set<(url: string) => void>();
 
 function emit(): void {
   const state = snapshot();
@@ -67,6 +68,18 @@ export function subscribeTts(fn: (state: TtsState) => void): () => void {
   subscribers.add(fn);
   fn(snapshot());
   return () => subscribers.delete(fn);
+}
+
+/** Notify listeners when read-aloud reaches the end of its queue
+ *  (natural completion, not user-initiated stop). The background uses
+ *  this to mark the URL as listened. */
+export function subscribeTtsCompletion(fn: (url: string) => void): () => void {
+  completionListeners.add(fn);
+  return () => completionListeners.delete(fn);
+}
+
+function fireCompletion(url: string): void {
+  for (const fn of completionListeners) fn(url);
 }
 
 export function snapshot(): TtsState {
@@ -185,7 +198,9 @@ function clearSleepTimer(): void {
 
 function speakNext(): void {
   if (!speaking || index >= queue.length) {
+    const completedUrl = currentSource?.url ?? null;
     stopReading();
+    if (completedUrl) fireCompletion(completedUrl);
     return;
   }
   const chunk = queue[index]!;
@@ -291,6 +306,13 @@ export function stopReading(): void {
   speechSynthesis.cancel();
   setHighlight(null);
   if (wasActive) emit();
+}
+
+/** Returns true if the engine is currently producing speech. Used by
+ *  the content script to detect a natural completion (active → idle
+ *  without an explicit stop). */
+export function isActivelyReading(): boolean {
+  return speaking && !paused;
 }
 
 export function isReading(): boolean {

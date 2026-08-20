@@ -1,4 +1,5 @@
 import type { SidepanelIntent } from '@/lib/messaging';
+import { addToQueue } from '@/storage/local';
 
 /**
  * Right-click integration: send the selection (or whole page) to the
@@ -13,6 +14,8 @@ const MENU_IDS = {
   translateSelection: 'tf-translate-selection',
   readSelection: 'tf-read-selection',
   readFromHere: 'tf-read-from-here',
+  queuePage: 'tf-queue-page',
+  queueSelection: 'tf-queue-selection',
 } as const;
 
 export function createContextMenus(): void {
@@ -52,6 +55,16 @@ export function createContextMenus(): void {
       title: 'Read from here',
       contexts: ['page', 'selection'],
     });
+    chrome.contextMenus.create({
+      id: MENU_IDS.queuePage,
+      title: 'Save to listen queue',
+      contexts: ['page'],
+    });
+    chrome.contextMenus.create({
+      id: MENU_IDS.queueSelection,
+      title: 'Save to listen queue',
+      contexts: ['selection'],
+    });
   });
 }
 
@@ -74,7 +87,7 @@ export async function takeSidepanelIntent(): Promise<SidepanelIntent | undefined
 }
 
 export function registerContextMenuHandler(): void {
-  chrome.contextMenus.onClicked.addListener((info, tab) => {
+  chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     if (!tab?.id) return;
     const tabId = tab.id;
     const selection = info.selectionText ?? '';
@@ -104,6 +117,12 @@ export function registerContextMenuHandler(): void {
         break;
       case MENU_IDS.readFromHere:
         void chrome.tabs.sendMessage(tabId, { type: 'tf:tts', action: 'read-from-here' });
+        break;
+      case MENU_IDS.queuePage:
+        await addToQueue(tab.url ?? '', tab.title ?? '');
+        break;
+      case MENU_IDS.queueSelection:
+        await addToQueue(tab.url ?? '', tab.title ?? '');
         break;
     }
   });

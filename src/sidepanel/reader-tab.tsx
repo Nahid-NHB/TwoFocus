@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Bookmark,
+  Headphones,
   Highlighter,
   Pause,
   Play,
@@ -9,22 +10,41 @@ import {
   Square,
   Trash2,
   Volume2,
+  X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { sendToActiveTab } from '@/lib/messaging';
+import { sendToBackground, sendToActiveTab } from '@/lib/messaging';
 import type { ReadingEntry } from '@/lib/types';
-import { deleteReadingEntry, getReadingMap, upsertReadingEntry } from '@/storage/local';
+import {
+  addToQueue,
+  deleteReadingEntry,
+  getQueue,
+  getReadingMap,
+  removeFromQueue,
+  upsertReadingEntry,
+} from '@/storage/local';
 import { formatDuration } from '@/utils';
+
+function formatAgo(ts: number): string {
+  if (!ts) return '—';
+  const diff = Date.now() - ts;
+  if (diff < 60_000) return 'just now';
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
+  return `${Math.floor(diff / 86_400_000)}d ago`;
+}
 
 /** Reader tools: TTS transport + reading history, bookmarks, highlights. */
 export function ReaderTab() {
   const [entries, setEntries] = useState<ReadingEntry[]>([]);
+  const [queue, setQueue] = useState<ReadingEntry[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    const map = await getReadingMap();
+    const [map, q] = await Promise.all([getReadingMap(), getQueue()]);
     setEntries(Object.values(map).sort((a, b) => b.lastVisited - a.lastVisited));
+    setQueue(q);
   }, []);
 
   useEffect(() => {
@@ -41,6 +61,13 @@ export function ReaderTab() {
 
   const bookmarks = entries.filter((e) => e.bookmarked);
   const history = entries.filter((e) => !e.bookmarked).slice(0, 25);
+
+  const saveCurrentToQueue = async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab?.url && tab.url.startsWith('http')) {
+      await addToQueue(tab.url, tab.title ?? '');
+    }
+  };
 
   const renderEntry = (entry: ReadingEntry) => (
     <li key={entry.url} className="rounded-xl border bg-card p-2.5 shadow-soft">
@@ -188,6 +215,75 @@ export function ReaderTab() {
         >
           <Highlighter /> Highlight selection on page
         </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-1.5 w-full"
+          onClick={() => void saveCurrentToQueue()}
+          title="Save the current tab to the listen queue"
+        >
+          <Headphones /> Save current page to listen queue
+        </Button>
+      </section>
+
+      <section aria-label="Listen queue">
+        <h2 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+          <Headphones className="size-3.5" aria-hidden="true" /> Listen queue
+          <Badge variant="outline">{queue.length}</Badge>
+        </h2>
+        {queue.length === 0 ? (
+          <p className="rounded-xl border border-dashed p-4 text-center text-xs text-muted-foreground">
+            Save articles here and read them later — even on a different device tab.
+          </p>
+        ) : (
+          <ul className="space-y-1.5">
+            {queue.map((entry) => (
+              <li
+                key={entry.url}
+                className="flex items-start gap-2 rounded-xl border bg-card p-2.5 shadow-soft"
+              >
+                <div className="min-w-0 flex-1">
+                  <a
+                    href={entry.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block truncate text-xs font-semibold hover:text-primary hover:underline"
+                    title={entry.title || entry.url}
+                  >
+                    {entry.title || entry.url}
+                  </a>
+                  <div className="mt-0.5 flex items-center gap-2 text-[10px] text-muted-foreground">
+                    <span>Queued {formatAgo(entry.queuedAt ?? 0)}</span>
+                    {entry.listenedAt ? (
+                      <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 font-semibold text-emerald-600">
+                        Listened
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="size-7"
+                  aria-label="Listen now"
+                  title="Open and start reading"
+                  onClick={() => void sendToBackground({ type: 'tf:queue-play', url: entry.url })}
+                >
+                  <Play />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="size-7"
+                  aria-label="Remove from queue"
+                  onClick={() => void removeFromQueue(entry.url)}
+                >
+                  <X />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       {bookmarks.length > 0 && (

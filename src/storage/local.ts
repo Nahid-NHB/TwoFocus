@@ -116,6 +116,60 @@ export async function addReadingMinutes(url: string, minutes: number): Promise<v
   });
 }
 
+// ---------------------------------------------------------------------------
+// Listen queue
+// ---------------------------------------------------------------------------
+
+const QUEUE_CAP = 50;
+
+/** Entries the user has saved to the listen queue, oldest-queued first. */
+export async function getQueue(): Promise<ReadingEntry[]> {
+  const map = await getReadingMap();
+  return Object.values(map)
+    .filter((e) => (e.queuedAt ?? 0) > 0)
+    .sort((a, b) => (a.queuedAt ?? 0) - (b.queuedAt ?? 0));
+}
+
+/** Add (or refresh) an entry in the listen queue. */
+export async function addToQueue(url: string, title?: string): Promise<ReadingEntry> {
+  const map = await getReadingMap();
+  const existing = map[url];
+  const patch: Partial<ReadingEntry> = existing?.queuedAt
+    ? { lastVisited: Date.now() }
+    : { queuedAt: Date.now() };
+  if (title && !existing?.title) patch.title = title;
+  const next = await upsertReadingEntry(url, patch);
+  await enforceQueueCap();
+  return next;
+}
+
+/** Remove an entry from the listen queue. Keeps the rest of the
+ *  reading-history record intact. */
+export async function removeFromQueue(url: string): Promise<void> {
+  const map = await getReadingMap();
+  if (!map[url]) return;
+  await upsertReadingEntry(url, { queuedAt: 0 });
+}
+
+/** Mark an entry as fully listened. */
+export async function markListened(url: string): Promise<void> {
+  await upsertReadingEntry(url, { listenedAt: Date.now() });
+}
+
+/** Drop the oldest non-bookmarked queued entries when over QUEUE_CAP. */
+async function enforceQueueCap(): Promise<void> {
+  const map = await getReadingMap();
+  const queued = Object.values(map)
+    .filter((e) => (e.queuedAt ?? 0) > 0)
+    .sort((a, b) => (a.queuedAt ?? 0) - (b.queuedAt ?? 0));
+  if (queued.length <= QUEUE_CAP) return;
+  const overflow = queued.slice(0, queued.length - QUEUE_CAP);
+  for (const e of overflow) {
+    if (!e.bookmarked) map[e.url] = { ...e, queuedAt: 0 };
+  }
+  await chrome.storage.local.set({ [READING_KEY]: map });
+}
+
 export async function deleteReadingEntry(url: string): Promise<void> {
   const map = await getReadingMap();
   delete map[url];
