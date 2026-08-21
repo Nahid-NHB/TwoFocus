@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  Bell,
   Bot,
   Download,
   Globe2,
@@ -23,6 +24,7 @@ import { PRESET_LABELS } from '@/lib/defaults';
 import type { PresetId, SummaryStyle, ThemeMode } from '@/lib/types';
 import { exportSettingsJson } from '@/stores/settings-store';
 import { SiteList } from './site-list';
+import { PrayerSection } from './prayer-section';
 
 interface SectionDef {
   id: string;
@@ -236,6 +238,14 @@ export function App() {
             </Row>
           </div>
         ),
+      },
+      {
+        id: 'prayer',
+        title: 'Prayer reminder',
+        description: 'Daily prayer notifications and weekly time review.',
+        icon: <Bell aria-hidden="true" />,
+        keywords: 'prayer fajr dhuhr asr maghrib isha reminder friday',
+        render: () => <PrayerSection />,
       },
       {
         id: 'ai',
