@@ -37,6 +37,58 @@ export function installChromeMock() {
   const sync = makeArea('sync', listeners);
   const local = makeArea('local', listeners);
   const session = makeArea('session', listeners);
+
+  // ---- alarms ----
+  const alarms = new Map<string, chrome.alarms.AlarmCreateInfo & { scheduledAt: number }>();
+  const alarmListeners = new Set<(alarm: chrome.alarms.Alarm) => void>();
+  const chromeAlarms = {
+    create: vi.fn(async (name: string, info: chrome.alarms.AlarmCreateInfo) => {
+      alarms.set(name, { ...info, scheduledAt: info.when ?? Date.now() });
+    }),
+    clear: vi.fn(async (name: string) => {
+      alarms.delete(name);
+    }),
+    get: vi.fn(async (name: string) => alarms.get(name)),
+    getAll: vi.fn(async () => [...alarms.entries()].map(([name, info]) => ({
+      name,
+      scheduledTime: info.scheduledAt,
+      periodInMinutes: info.periodInMinutes,
+    }))),
+    onAlarm: {
+      addListener: (l: (a: chrome.alarms.Alarm) => void) => alarmListeners.add(l),
+      removeListener: (l: (a: chrome.alarms.Alarm) => void) => alarmListeners.delete(l),
+    },
+    /** Test helper: fire an alarm by name. */
+    __fire: (name: string) => {
+      const info = alarms.get(name);
+      if (!info) return;
+      const cb = (handler: (a: chrome.alarms.Alarm) => void) =>
+        handler({ name, scheduledTime: info.scheduledAt, periodInMinutes: info.periodInMinutes });
+      [...alarmListeners].forEach(cb);
+    },
+  };
+
+  // ---- notifications ----
+  const notifications = new Map<string, chrome.notifications.NotificationOptions>();
+  const notifClickListeners = new Set<(id: string) => void>();
+  const notifButtonListeners = new Set<(id: string, idx: number) => void>();
+  const chromeNotifications = {
+    create: vi.fn(async (id: string, options: chrome.notifications.NotificationOptions) => {
+      notifications.set(id, options);
+      return id;
+    }),
+    clear: vi.fn(async (id: string) => notifications.delete(id)),
+    getAll: vi.fn(async () => Object.fromEntries(notifications)),
+    onClicked: {
+      addListener: (l: (id: string) => void) => notifClickListeners.add(l),
+      removeListener: (l: (id: string) => void) => notifClickListeners.delete(l),
+    },
+    onButtonClicked: {
+      addListener: (l: (id: string, idx: number) => void) => notifButtonListeners.add(l),
+      removeListener: (l: (id: string, idx: number) => void) => notifButtonListeners.delete(l),
+    },
+  };
+
   const chromeMock = {
     storage: {
       sync,
@@ -50,13 +102,25 @@ export function installChromeMock() {
     runtime: {
       getURL: (path: string) => `chrome-extension://test-id/${path}`,
       sendMessage: vi.fn(async () => undefined),
+      openOptionsPage: vi.fn(async () => undefined),
       onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
+      onStartup: { addListener: vi.fn(), removeListener: vi.fn() },
+      onInstalled: { addListener: vi.fn(), removeListener: vi.fn() },
     },
     tabs: {
       query: vi.fn(async () => []),
       sendMessage: vi.fn(async () => undefined),
+      create: vi.fn(async () => ({ id: 1 })),
     },
+    action: {
+      setBadgeText: vi.fn(async () => undefined),
+      setBadgeBackgroundColor: vi.fn(async () => undefined),
+      openPopup: vi.fn(async () => undefined),
+    },
+    alarms: chromeAlarms,
+    notifications: chromeNotifications,
   };
+
   vi.stubGlobal('chrome', chromeMock);
   return chromeMock;
 }
