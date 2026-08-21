@@ -101,3 +101,65 @@ export async function clearPrayerAlarms(): Promise<void> {
     }
   }
 }
+
+import { isoDate } from '@/utils';
+import { getPrayerPromptState } from '@/storage/prayer';
+
+/** True iff `date` falls on a Friday in the user's local time. */
+export function isFriday(date: Date): boolean {
+  return date.getDay() === 5;
+}
+
+/** True iff today is Friday and we have not yet acked for today. */
+export async function shouldShowFridayPrompt(now: Date): Promise<boolean> {
+  if (!isFriday(now)) return false;
+  const state = await getPrayerPromptState();
+  return state.lastFridayShown !== isoDate(now);
+}
+
+/**
+ * Idempotent: prune stale tf-prayer-* alarms not in the desired
+ * schedule, then call schedulePrayerAlarms() to (re)create the
+ * right ones.
+ */
+export async function reconcilePrayerAlarms(now: Date = new Date()): Promise<void> {
+  const desired = new Set<string>();
+  const prayer = await getPrayer();
+  if (prayer.enabled) {
+    for (const id of ALL_PRAYERS) {
+      for (const off of ALL_OFFSETS) {
+        if (prayer.offsets[off]) desired.add(prayerAlarmName(id, off));
+      }
+    }
+  }
+  const existing = await getScheduledPrayerAlarms();
+  for (const name of existing) {
+    if (!desired.has(name)) await chrome.alarms.clear(name);
+  }
+  await schedulePrayerAlarms(now);
+}
+
+/** Format an HH:MM string as "h:MM AM/PM". */
+function formatTime12h(time: string): string {
+  const { hour, minute } = parseHHMM(time);
+  const h12 = ((hour + 11) % 12) + 1;
+  const ampm = hour < 12 ? 'AM' : 'PM';
+  return `${h12}:${String(minute).padStart(2, '0')} ${ampm}`;
+}
+
+/** Title/message for the (prayer, offset) notification. */
+export function greetingFor(
+  prayer: PrayerId,
+  offset: ReminderOffset,
+  time: string,
+): { title: string; message: string } {
+  const timeFmt = formatTime12h(time);
+  const name = prayer.charAt(0).toUpperCase() + prayer.slice(1);
+  if (offset === '0') {
+    return { title: `${name} Prayer`, message: `It's time for ${name} prayer.` };
+  }
+  return {
+    title: `${name} in ${offset} minutes`,
+    message: `${name} prayer will begin at ${timeFmt}.`,
+  };
+}

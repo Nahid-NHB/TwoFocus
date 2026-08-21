@@ -89,3 +89,54 @@ describe('prayer scheduling primitives', () => {
     expect(await getScheduledPrayerAlarms()).toHaveLength(0);
   });
 });
+
+const { reconcilePrayerAlarms, isFriday, shouldShowFridayPrompt, greetingFor } =
+  await import('./prayer');
+const { markFridayPromptShown } = await import('@/storage/prayer');
+
+describe('prayer reconciliation & Friday detection', () => {
+  beforeEach(async () => {
+    await chrome.storage.sync.clear();
+    await chrome.storage.local.clear();
+    await clearPrayerAlarms();
+  });
+
+  it('isFriday returns true on day index 5', () => {
+    expect(isFriday(new Date(2026, 7, 21))).toBe(true); // Aug 21 2026 is Fri
+    expect(isFriday(new Date(2026, 7, 22))).toBe(false);
+  });
+
+  it('shouldShowFridayPrompt is true on Friday without prior show', async () => {
+    expect(await shouldShowFridayPrompt(new Date(2026, 7, 21, 10, 0))).toBe(true);
+  });
+
+  it('shouldShowFridayPrompt is false on non-Friday', async () => {
+    expect(await shouldShowFridayPrompt(new Date(2026, 7, 22, 10, 0))).toBe(false);
+  });
+
+  it('shouldShowFridayPrompt is false when already shown today', async () => {
+    await markFridayPromptShown('2026-08-21');
+    expect(await shouldShowFridayPrompt(new Date(2026, 7, 21, 10, 0))).toBe(false);
+  });
+
+  it('reconcilePrayerAlarms clears stale alarms when prayer disabled', async () => {
+    await savePrayer({ enabled: true });
+    await schedulePrayerAlarms(new Date(2026, 7, 21, 0, 0));
+    expect((await getScheduledPrayerAlarms()).length).toBe(15);
+    await savePrayer({ enabled: false });
+    await reconcilePrayerAlarms(new Date(2026, 7, 21, 0, 0));
+    expect(await getScheduledPrayerAlarms()).toHaveLength(0);
+  });
+
+  it('greetingFor builds the expected 10-minute copy', () => {
+    const g = greetingFor('fajr', '10', '04:30');
+    expect(g.title).toBe('Fajr in 10 minutes');
+    expect(g.message).toBe('Fajr prayer will begin at 4:30 AM.');
+  });
+
+  it('greetingFor builds the at-time copy', () => {
+    const g = greetingFor('isha', '0', '20:00');
+    expect(g.title).toBe('Isha Prayer');
+    expect(g.message).toBe("It's time for Isha prayer.");
+  });
+});
