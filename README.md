@@ -47,6 +47,11 @@ Speed, pitch, volume and voice selection; **sentence-level highlighting** via th
 ### 📚 Reading assistant
 Reading history with progress %, per-page reading time, bookmarks, and persistent **highlights** restored on revisit.
 
+### 🕌 Spiritual accessibility
+- **Daily prayer reminders** — configurable Fajr / Dhuhr / Asr / Maghrib / Isha notifications
+  (10 min / 5 min / at-time); weekly Friday review prompt on the first browser session of the day.
+- **Friday review** — every Friday, TwoFocus asks whether to keep current prayer times or update them.
+
 ### 🧰 Extras
 - **Floating accessibility toolbar** on any page (`Alt+Shift+T`), draggable
 - **Command palette** (`Ctrl+Shift+P`) — fuzzy-search every action
