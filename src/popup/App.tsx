@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Accessibility, Eye, Hand, PanelRight, Settings, Sparkles, Volume2 } from 'lucide-react';
+import { Accessibility, Bell, Eye, Hand, PanelRight, Settings, Sparkles, Volume2 } from 'lucide-react';
 import { Logo } from '@/components/logo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { usePrayer } from '@/hooks/use-prayer';
 import { useSettings } from '@/hooks/use-settings';
 import { useTheme } from '@/hooks/use-theme';
 import { PRESET_LABELS } from '@/lib/defaults';
@@ -28,6 +29,17 @@ export function App() {
   const { settings, loaded, update, applyPreset } = useSettings();
   useTheme(settings.theme);
   const report = useA11yScore();
+  const { prayer, next } = usePrayer();
+
+  useEffect(() => {
+    void sendToBackground({ type: 'tf:prayer-status' }).then((res) => {
+      const status = res as { shouldShowFridayPrompt?: boolean } | undefined;
+      if (status?.shouldShowFridayPrompt) {
+        void chrome.tabs.create({ url: chrome.runtime.getURL('prayer-friday.html') });
+        window.close();
+      }
+    });
+  }, []);
 
   if (!loaded) {
     return <div className="w-[380px] p-6 text-sm text-muted-foreground">Loading…</div>;
@@ -78,6 +90,16 @@ export function App() {
       </header>
 
       <div className="space-y-2.5 overflow-y-auto p-3 scrollbar-thin">
+        {prayer && prayer.enabled && next && (
+          <div className="flex items-center justify-between rounded-2xl border bg-card px-3.5 py-2.5 text-xs shadow-soft">
+            <span className="flex items-center gap-2 font-semibold">
+              <Bell className="size-3.5" aria-hidden="true" /> Next prayer
+            </span>
+            <span className="font-mono">
+              {next.label} · {next.time} · in {next.minutesAway} min
+            </span>
+          </div>
+        )}
         <PomodoroBar />
 
         <label className="flex items-center justify-between gap-3 rounded-2xl border bg-card px-3.5 py-2.5 text-xs font-semibold shadow-soft">
