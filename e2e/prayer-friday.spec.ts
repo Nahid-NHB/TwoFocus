@@ -8,6 +8,7 @@ const distPath = resolve(__dirname, '../dist');
 
 let context: BrowserContext;
 let extensionId: string;
+let worker: import('@playwright/test').Worker;
 
 test.beforeAll(async () => {
   context = await chromium.launchPersistentContext('', {
@@ -15,7 +16,7 @@ test.beforeAll(async () => {
     headless: true,
     args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
   });
-  let [worker] = context.serviceWorkers();
+  [worker] = context.serviceWorkers();
   if (!worker) worker = await context.waitForEvent('serviceworker');
   extensionId = new URL(worker.url()).host;
 });
@@ -25,11 +26,10 @@ test.afterAll(async () => {
 });
 
 test('Friday prompt page renders when prayer is enabled', async () => {
-  const page = await context.newPage();
-  // Enable prayer reminders and pre-stamp "today" so shouldShowFridayPrompt would
-  // be false, putting us in the read-only path.
-  await page.goto(`chrome-extension://${extensionId}/popup.html`);
-  await page.evaluate(async () => {
+  // Enable prayer reminders via the service-worker context (popup.html self-closes
+  // on Fridays when shouldShowFridayPrompt fires, so we can't use it as a setup
+  // surface — the brief explicitly notes this is OK to bypass via the page URL).
+  await worker.evaluate(async () => {
     const raw = (await chrome.storage.sync.get('tf-settings'))['tf-settings'] as Record<
       string,
       unknown
@@ -42,6 +42,7 @@ test('Friday prompt page renders when prayer is enabled', async () => {
     await chrome.storage.sync.set({ 'tf-settings': { ...(raw ?? {}), prayer } });
   });
 
+  const page = await context.newPage();
   await page.goto(`chrome-extension://${extensionId}/prayer-friday.html`);
   await expect(page.getByRole('heading', { name: 'Update Prayer Times' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Keep Current Times' })).toBeVisible();
@@ -49,6 +50,6 @@ test('Friday prompt page renders when prayer is enabled', async () => {
 
   // Keep current times sends tf:friday-ack { action: 'keep' } and closes the page.
   await page.getByRole('button', { name: 'Keep Current Times' }).click();
-  // After the click the page should close. tolerate both states.
-  await page.waitForTimeout(500);
+  // After the click the page closes (window.close). Tolerate both closed/closing.
+  await page.close().catch(() => {});
 });
