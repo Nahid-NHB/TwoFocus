@@ -29,7 +29,8 @@
     "sidePanel",
     "contextMenus",
     "tabs",
-    "alarms"
+    "alarms",
+    "notifications"
   ],
   "host_permissions": ["<all_urls>"],
   "content_scripts": [

@@ -24,6 +24,7 @@ export default defineConfig({
         options: resolve(__dirname, 'options.html'),
         onboarding: resolve(__dirname, 'onboarding.html'),
         blocked: resolve(__dirname, 'blocked.html'),
+        prayerFriday: resolve(__dirname, 'prayer-friday.html'),
         background: resolve(__dirname, 'src/background/index.ts'),
       },
       output: {
