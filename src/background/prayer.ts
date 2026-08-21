@@ -163,3 +163,84 @@ export function greetingFor(
     message: `${name} prayer will begin at ${timeFmt}.`,
   };
 }
+
+let alarmWired = false;
+let notifWired = false;
+
+/** Stable notification id so a re-click is idempotent. */
+function notificationIdFor(prayer: PrayerId, offset: ReminderOffset): string {
+  const day = isoDate();
+  return `tf-prayer-notif-${prayer}-${offset}-${day}`;
+}
+
+/**
+ * Resolve the configured prayer time, build the greeting, and post a
+ * notification. Defensive: if the user has just turned the offset
+ * off, this is a no-op.
+ */
+export async function dispatchPrayerNotification(
+  prayer: PrayerId,
+  offset: ReminderOffset,
+): Promise<void> {
+  const settings = await getPrayer();
+  if (!settings.enabled || !settings.offsets[offset]) return;
+  const time = settings.times[prayer];
+  const { title, message } = greetingFor(prayer, offset, time);
+  await chrome.notifications.create(notificationIdFor(prayer, offset), {
+    type: 'basic',
+    title,
+    message,
+    iconUrl: '/icons/icon-128.png',
+  });
+}
+
+/**
+ * Dispatcher for chrome.alarms events scoped to the prayer feature.
+ * Returns immediately for unrelated alarm names.
+ */
+export async function handlePrayerAlarm(alarm: chrome.alarms.Alarm): Promise<void> {
+  if (alarm.name === PRAYER_DAY_ROLL_ALARM) {
+    await schedulePrayerAlarms(new Date());
+    return;
+  }
+  if (typeof alarm.name !== 'string' || !alarm.name.startsWith(PRAYER_ALARM_PREFIX)) return;
+  // Parse "tf-prayer-{prayer}-{offset}"
+  const rest = alarm.name.slice(PRAYER_ALARM_PREFIX.length);
+  const m = /^(fajr|dhuhr|asr|maghrib|isha)-(10|5|0)$/.exec(rest);
+  if (!m) return;
+  const prayer = m[1] as PrayerId;
+  const offset = m[2] as ReminderOffset;
+  await dispatchPrayerNotification(prayer, offset);
+}
+
+/** Click handler: open the popup, falling back to the options page. */
+export async function openPrayerNotification(_id: string): Promise<void> {
+  try {
+    if (typeof chrome.action.openPopup === 'function') {
+      await chrome.action.openPopup();
+      return;
+    }
+  } catch {
+    // fall through
+  }
+  try {
+    await chrome.runtime.openOptionsPage();
+  } catch {
+    // last resort; nothing to do.
+  }
+}
+
+/**
+ * Wire chrome.alarms.onAlarm + chrome.notifications.onClicked. Safe to
+ * call multiple times — module-level guards prevent double-subscription.
+ */
+export function registerPrayerAlarms(): void {
+  if (!alarmWired) {
+    chrome.alarms.onAlarm.addListener((alarm) => void handlePrayerAlarm(alarm));
+    alarmWired = true;
+  }
+  if (!notifWired) {
+    chrome.notifications.onClicked.addListener((id) => void openPrayerNotification(id));
+    notifWired = true;
+  }
+}

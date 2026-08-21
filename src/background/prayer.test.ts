@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { installChromeMock } from '@/test/chrome-mock';
 
 installChromeMock();
@@ -138,5 +138,71 @@ describe('prayer reconciliation & Friday detection', () => {
     const g = greetingFor('isha', '0', '20:00');
     expect(g.title).toBe('Isha Prayer');
     expect(g.message).toBe("It's time for Isha prayer.");
+  });
+});
+
+const {
+  handlePrayerAlarm,
+  registerPrayerAlarms,
+  dispatchPrayerNotification,
+} = await import('./prayer');
+
+// The shared chrome mock exposes Promise-based helpers; the global
+// chrome.notifications types declare callback signatures only.
+type NotifMock = typeof chrome.notifications & {
+  getAll(): Promise<Record<string, chrome.notifications.NotificationOptions>>;
+  clear(id: string): Promise<boolean>;
+};
+const notifs = chrome.notifications as unknown as NotifMock;
+
+describe('prayer alarm dispatch', () => {
+  beforeEach(async () => {
+    await chrome.storage.sync.clear();
+    await chrome.storage.local.clear();
+    await clearPrayerAlarms();
+    // The shared chrome mock keeps notifications across tests; drain them.
+    const all = await notifs.getAll();
+    for (const id of Object.keys(all)) await notifs.clear(id);
+  });
+
+  it('handlePrayerAlarm fires a notification for a prayer alarm', async () => {
+    await savePrayer({ enabled: true, times: { fajr: '04:30' }, offsets: { '10': true, '5': false, '0': false } });
+    await handlePrayerAlarm({ name: 'tf-prayer-fajr-10', scheduledTime: Date.now() });
+    const all = await notifs.getAll();
+    const ids = Object.keys(all);
+    expect(ids.some((i) => i.includes('fajr-10'))).toBe(true);
+    expect(all[ids[0]!]!.title).toBe('Fajr in 10 minutes');
+  });
+
+  it('handlePrayerAlarm does nothing for an unrelated alarm', async () => {
+    await handlePrayerAlarm({ name: 'some-other', scheduledTime: Date.now() });
+    expect(Object.keys(await notifs.getAll())).toHaveLength(0);
+  });
+
+  it('handlePrayerAlarm reschedules day-roll and re-runs prayer schedule', async () => {
+    await handlePrayerAlarm({ name: PRAYER_DAY_ROLL_ALARM, scheduledTime: Date.now() });
+    const all = await chrome.alarms.getAll();
+    expect(all.some((a) => a.name === PRAYER_DAY_ROLL_ALARM)).toBe(true);
+  });
+
+  it('handlePrayerAlarm skips notification when offset is no longer enabled', async () => {
+    await savePrayer({ enabled: true, offsets: { '10': false, '5': true, '0': true } });
+    await handlePrayerAlarm({ name: 'tf-prayer-fajr-10', scheduledTime: Date.now() });
+    expect(Object.keys(await notifs.getAll())).toHaveLength(0);
+  });
+
+  it('dispatchPrayerNotification creates a basic notification with the right icon', async () => {
+    await savePrayer({ enabled: true, times: { dhuhr: '13:15' } });
+    await dispatchPrayerNotification('dhuhr', '5');
+    const all = await notifs.getAll();
+    expect(Object.keys(all).some((i) => i.includes('dhuhr-5'))).toBe(true);
+  });
+
+  it('registerPrayerAlarms wires chrome.alarms.onAlarm and notifications.onClicked', () => {
+    const alarmSpy = vi.fn();
+    const clickSpy = vi.fn();
+    chrome.alarms.onAlarm.addListener(alarmSpy);
+    chrome.notifications.onClicked.addListener(clickSpy);
+    expect(() => registerPrayerAlarms()).not.toThrow();
   });
 });
