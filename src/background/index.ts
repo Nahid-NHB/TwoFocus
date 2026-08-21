@@ -9,6 +9,14 @@ import {
   advancePomodoro,
   updateBadge,
 } from './pomodoro';
+import {
+  registerPrayerAlarms,
+  reconcilePrayerAlarms,
+  handlePrayerStatusMessage,
+  handleFridayAck,
+  firePrayerTestNotification,
+} from './prayer';
+import { watchSettings } from '@/storage/settings';
 
 // ---------------------------------------------------------------------------
 // Lifecycle
@@ -16,6 +24,7 @@ import {
 
 chrome.runtime.onInstalled.addListener((details) => {
   createContextMenus();
+  void reconcilePrayerAlarms();
   if (details.reason === 'install') {
     void chrome.tabs.create({ url: chrome.runtime.getURL('onboarding.html') });
   }
@@ -23,6 +32,7 @@ chrome.runtime.onInstalled.addListener((details) => {
 
 chrome.runtime.onStartup.addListener(() => {
   void updateBadge();
+  void reconcilePrayerAlarms();
 });
 
 // Clicking the toolbar icon opens the popup (manifest); the side panel is
@@ -108,6 +118,22 @@ chrome.runtime.onMessage.addListener((message: BackgroundMessage, sender, sendRe
     case 'tf:listen-complete':
       void markListened(message.url).then(() => sendResponse(true));
       return true;
+    case 'tf:prayer-status': {
+      void handlePrayerStatusMessage(new Date()).then((res) => sendResponse(res));
+      return true;
+    }
+    case 'tf:friday-ack': {
+      void handleFridayAck(
+        message.action,
+        new Date(),
+        message.action === 'update' ? message.times : undefined,
+      ).then(() => sendResponse(true));
+      return true;
+    }
+    case 'tf:prayer-test': {
+      void firePrayerTestNotification().then(() => sendResponse(true));
+      return true;
+    }
     default:
       return false;
   }
@@ -156,6 +182,12 @@ async function playQueueItem(url: string): Promise<boolean> {
 // Feature registration
 // ---------------------------------------------------------------------------
 
+// Reconcile prayer alarms whenever the prayer slice of settings changes.
+watchSettings((settings) => {
+  if (settings.prayer) void reconcilePrayerAlarms();
+});
+
+registerPrayerAlarms();
 registerPomodoroAlarms();
 registerBlocker();
 registerContextMenuHandler();

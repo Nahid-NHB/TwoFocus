@@ -1,4 +1,4 @@
-import type { A11yReport, PageContent } from './types';
+import type { A11yReport, PageContent, PrayerSettings, PrayerTimes } from './types';
 
 /**
  * Typed message protocol between surfaces.
@@ -47,7 +47,16 @@ export type BackgroundMessage =
   | { type: 'tf:queue-remove'; url: string }
   | { type: 'tf:queue-play'; url: string }
   | { type: 'tf:queue-list' }
-  | { type: 'tf:listen-complete'; url: string };
+  | { type: 'tf:listen-complete'; url: string }
+  | { type: 'tf:prayer-status' }
+  | { type: 'tf:friday-ack'; action: 'keep' }
+  | { type: 'tf:friday-ack'; action: 'update'; times: PrayerTimes }
+  | { type: 'tf:prayer-test' };
+
+export interface PrayerStatusResponse {
+  shouldShowFridayPrompt: boolean;
+  prayer: PrayerSettings;
+}
 
 /** Broadcast by background to extension pages (side panel). */
 export type RuntimeBroadcast = { type: 'tf:sidepanel-intent'; intent: SidepanelIntent };

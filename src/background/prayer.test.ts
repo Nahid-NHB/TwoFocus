@@ -206,3 +206,36 @@ describe('prayer alarm dispatch', () => {
     expect(() => registerPrayerAlarms()).not.toThrow();
   });
 });
+
+const { handlePrayerStatusMessage, handleFridayAck } = await import('./prayer');
+const { getPrayerPromptState, getPrayer } = await import('@/storage/prayer');
+
+describe('background message handler (prayer)', () => {
+  beforeEach(async () => {
+    await chrome.storage.sync.clear();
+    await chrome.storage.local.clear();
+    await clearPrayerAlarms();
+  });
+
+  it('tf:prayer-status returns shouldShowFridayPrompt=true on a Friday without prior ack', async () => {
+    const result = await handlePrayerStatusMessage(new Date(2026, 7, 21, 10, 0));
+    expect(result.shouldShowFridayPrompt).toBe(true);
+  });
+
+  it('tf:friday-ack keep stamps today', async () => {
+    await handleFridayAck('keep', new Date(2026, 7, 21, 10, 0));
+    expect((await getPrayerPromptState()).lastFridayShown).toBe('2026-08-21');
+  });
+
+  it('tf:friday-ack update patches times and stamps today', async () => {
+    await handleFridayAck(
+      'update',
+      new Date(2026, 7, 21, 10, 0),
+      { fajr: '04:30', dhuhr: '13:15', asr: '16:45', maghrib: '18:30', isha: '20:00' },
+    );
+    const p = await getPrayer();
+    expect(p.times.fajr).toBe('04:30');
+    expect(p.times.dhuhr).toBe('13:15');
+    expect((await getPrayerPromptState()).lastFridayShown).toBe('2026-08-21');
+  });
+});

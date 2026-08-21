@@ -244,3 +244,37 @@ export function registerPrayerAlarms(): void {
     notifWired = true;
   }
 }
+
+import { savePrayer, markFridayPromptShown } from '@/storage/prayer';
+import type { PrayerStatusResponse } from '@/lib/messaging';
+import type { PrayerTimes } from '@/lib/types';
+
+/**
+ * Compute the prayer-status payload the popup needs to decide whether
+ * to redirect to the Friday page.
+ */
+export async function handlePrayerStatusMessage(now: Date): Promise<PrayerStatusResponse> {
+  const [prayer, shouldShow] = await Promise.all([getPrayer(), shouldShowFridayPrompt(now)]);
+  return { shouldShowFridayPrompt: shouldShow, prayer };
+}
+
+/**
+ * Friday-page ack. `action='keep'` only stamps the date. `action='update'`
+ * also patches the times and reschedules alarms via the storage watch.
+ */
+export async function handleFridayAck(
+  action: 'keep' | 'update',
+  now: Date,
+  times?: PrayerTimes,
+): Promise<void> {
+  const today = isoDate(now);
+  if (action === 'update' && times) {
+    await savePrayer({ times });
+  }
+  await markFridayPromptShown(today);
+}
+
+/** Fire a one-shot test notification (Fajr at "now + 10 min"). */
+export async function firePrayerTestNotification(): Promise<void> {
+  await dispatchPrayerNotification('fajr', '10');
+}
