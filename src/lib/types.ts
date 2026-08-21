@@ -118,6 +118,7 @@ export interface Settings {
   ai: AiSettings;
   blocker: BlockerSettings;
   timer: TimerSettings;
+  prayer: PrayerSettings;
 }
 
 /** Recursive partial used for settings patches (presets, updates). */
@@ -205,4 +206,29 @@ export interface PageContent {
 export interface A11yReport {
   score: number;
   issues: { label: string; count: number }[];
+}
+
+// ---------------------------------------------------------------------------
+// Prayer reminders
+// ---------------------------------------------------------------------------
+
+export type PrayerId = 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
+export type ReminderOffset = '10' | '5' | '0';
+
+export interface PrayerTimes {
+  fajr: string;
+  dhuhr: string;
+  asr: string;
+  maghrib: string;
+  isha: string;
+}
+
+export interface PrayerSettings {
+  enabled: boolean;
+  times: PrayerTimes;
+  offsets: { '10': boolean; '5': boolean; '0': boolean };
+}
+
+export interface PrayerPromptState {
+  lastFridayShown: string | null;
 }

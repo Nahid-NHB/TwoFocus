@@ -1,6 +1,18 @@
-import type { DeepPartial, PresetId, Settings } from './types';
+import type { DeepPartial, PresetId, PrayerSettings, Settings } from './types';
 
-export const SETTINGS_VERSION = 1;
+export const SETTINGS_VERSION = 2;
+
+export const DEFAULT_PRAYER_SETTINGS: PrayerSettings = {
+  enabled: false,
+  times: {
+    fajr: '05:00',
+    dhuhr: '13:00',
+    asr: '16:30',
+    maghrib: '18:30',
+    isha: '20:00',
+  },
+  offsets: { '10': true, '5': true, '0': true },
+};
 
 export const DEFAULT_SETTINGS: Settings = {
   version: SETTINGS_VERSION,
@@ -73,6 +85,7 @@ export const DEFAULT_SETTINGS: Settings = {
     longBreakMinutes: 15,
     sessionsPerCycle: 4,
   },
+  prayer: DEFAULT_PRAYER_SETTINGS,
 };
 
 /**
