@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Bell,
   Bot,
@@ -50,6 +50,14 @@ function Row({ label, children, hint }: { label: string; children: ReactNode; hi
 export function App() {
   const { settings, loaded, update, applyPreset, reset, importSettings } = useSettings();
   useTheme(settings.theme);
+  useEffect(() => {
+    if (window.location.hash === '#prayer') {
+      // Wait one paint so the section card exists in the DOM.
+      requestAnimationFrame(() => {
+        document.getElementById('prayer')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  }, []);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
