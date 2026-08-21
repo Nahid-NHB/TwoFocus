@@ -1,0 +1,93 @@
+diff --git a/src/storage/prayer.test.ts b/src/storage/prayer.test.ts
+new file mode 100644
+index 0000000..ee1626a
+--- /dev/null
++++ b/src/storage/prayer.test.ts
+@@ -0,0 +1,39 @@
++import { beforeEach, describe, expect, it } from 'vitest';
++import { installChromeMock } from '@/test/chrome-mock';
++
++installChromeMock();
++
++const { getPrayer, savePrayer, getPrayerPromptState, markFridayPromptShown } =
++  await import('./prayer');
++
++describe('prayer storage', () => {
++  beforeEach(async () => {
++    await chrome.storage.sync.clear();
++    await chrome.storage.local.clear();
++  });
++
++  it('getPrayer returns defaults when nothing stored', async () => {
++    const p = await getPrayer();
++    expect(p.enabled).toBe(false);
++    expect(p.times.fajr).toBe('05:00');
++    expect(p.offsets['10']).toBe(true);
++  });
++
++  it('savePrayer patches the prayer slice and persists it', async () => {
++    await savePrayer({ times: { fajr: '04:30' } });
++    const p = await getPrayer();
++    expect(p.times.fajr).toBe('04:30');
++    expect(p.times.dhuhr).toBe('13:00'); // untouched
++  });
++
++  it('getPrayerPromptState defaults to { lastFridayShown: null }', async () => {
++    const s = await getPrayerPromptState();
++    expect(s.lastFridayShown).toBeNull();
++  });
++
++  it('markFridayPromptShown persists the date', async () => {
++    await markFridayPromptShown('2026-08-21');
++    const s = await getPrayerPromptState();
++    expect(s.lastFridayShown).toBe('2026-08-21');
++  });
++});
+diff --git a/src/storage/prayer.ts b/src/storage/prayer.ts
+new file mode 100644
+index 0000000..3073ab5
+--- /dev/null
++++ b/src/storage/prayer.ts
+@@ -0,0 +1,41 @@
++import type { DeepPartial, PrayerPromptState, PrayerSettings } from '@/lib/types';
++import { getSettings, patchSettings } from './settings';
++
++const SETTINGS_KEY = 'tf-settings';
++const PROMPT_KEY = 'tf-prayer-state';
++
++/**
++ * Read the prayer slice of the user's settings. Always deepMerged
++ * with DEFAULT_PRAYER_SETTINGS so missing fields don't break reads.
++ */
++export async function getPrayer(): Promise<PrayerSettings> {
++  const settings = await getSettings();
++  return settings.prayer;
++}
++
++/**
++ * Patch the prayer slice. The patch follows the same DeepPartial
++ * shape as the rest of the settings API.
++ */
++export async function savePrayer(patch: DeepPartial<PrayerSettings>): Promise<PrayerSettings> {
++  const next = await patchSettings({ prayer: patch });
++  return next.prayer;
++}
++
++/** Last Friday the prompt was shown. null = never. */
++export async function getPrayerPromptState(): Promise<PrayerPromptState> {
++  const raw = await chrome.storage.local.get(PROMPT_KEY);
++  const stored = raw[PROMPT_KEY] as PrayerPromptState | undefined;
++  return stored ?? { lastFridayShown: null };
++}
++
++/** Stamp today's (local) ISO date. */
++export async function markFridayPromptShown(date: string): Promise<void> {
++  await chrome.storage.local.set({ [PROMPT_KEY]: { lastFridayShown: date } });
++}
++
++/** Test helper: forget the last-shown Friday. */
++export async function clearFridayPromptState(): Promise<void> {
++  await chrome.storage.local.remove(PROMPT_KEY);
++}
++export { SETTINGS_KEY };
+\ No newline at end of file

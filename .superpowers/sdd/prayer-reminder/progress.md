@@ -39,3 +39,48 @@ Task 4: fix round 2/5 (BLOCKED → DONE — controller adjudication)
   - Round 2 finding (the implementer's "insufficient" report) revealed defect #3 plus a fourth test fixture needing `enabled: true`.
   - Controller adjudication (load-bearing structural fix per skill rules): implementer is forbidden from changing the implementation in this task, but the spec §6.1 explicitly says "Names of currently-scheduled prayer alarms (excludes the day-roll)". The day-roll filtering must live in `getScheduledPrayerAlarms`. Added one extra `n !== PRAYER_DAY_ROLL_ALARM` guard. Cost-if-wrong: scheduler would think it has 16 alarms when it has 15; downstream reconciliation (Task 5) would clear a non-existent alarm — benign but ugly. Test fixture for the disabled-offsets test also updated to `enabled: true`.
   - Final: 8/8 pass; typecheck passes; pre-commit hook passed; commit `965e138`.
+
+Task 5: complete (commits 61d0de7..f016d9a, review clean, 58 tests total)
+  - Brief preemptively corrected the `savePrayer({})` → `savePrayer({ enabled: true })` fixture issue from Task 4.
+
+Task 6: complete (commits 36f50f1, review clean, 64 tests total)
+  - All 6 tests passed first time. Brief preemptively corrected `savePrayer({})` → `savePrayer({ enabled: true })` to avoid Task 4's trap.
+
+Task 7: complete (commits 9315b13, review clean, 67 tests total)
+  - 4 BackgroundMessage cases added; PrayerStatusResponse interface exported; 3 handlers (`handlePrayerStatusMessage`, `handleFridayAck`, `firePrayerTestNotification`) appended to prayer.ts; index.ts wires prayer into onInstalled/onStartup + settings watcher + 3 message cases.
+  - Implementer noted brief's import line for new test block conflicted with existing `markFridayPromptShown` import — implementer dropped the duplicate and added `getPrayer` (needed by the third test). Pure fixture fix.
+
+Task 8: complete (commits 18ff46e, review clean, 67 tests total)
+  - Added `"notifications"` to manifest permissions; added `prayerFriday` rollup entry; created `prayer-friday.html` at repo root pointing at `/src/prayer-friday/main.tsx`. Config-only changes.
+
+Task 9: complete (commits 641e5d9, review clean, 67 tests total)
+  - Created `src/prayer-friday/{main,App,read-only-view,time,edit-view-placeholder}.{tsx,ts}`. Vite build succeeded; `dist/prayer-friday.html` produced.
+  - Implementer noted two minor deviations under `strict + noUncheckedIndexedAccess`: (a) `App.tsx` cast `res` to `{ prayer } | undefined` since `sendToBackground` returns `Promise<unknown>`; (b) `time.ts` added optional-chain null guard for `m[3]`. Behavior identical; pure type-narrowing to satisfy strict mode.
+
+Task 10: complete (commits c9bd074, review clean, 67 tests total)
+  - Replaced placeholder `edit-view.tsx` with real implementation: 5 rows (hour/minute/AM-PM), Save disabled on invalid input.
+  - Implementer noted two trivial deviations: (a) removed unused `parse12h` import (TS6133); (b) `m[2] ?? '00'` narrowing for `noUncheckedIndexedAccess`.
+
+Task 11: complete (commits 81c57d3, review clean, 67 tests total)
+  - Created `src/options/prayer-section.tsx` (master switch + 5 time rows + 3 offset toggles + Save/Reset/Send-test); added `prayer` section to `App.tsx` `sections` array between `voice` and `ai`. Build verified — prayer section present in `dist/assets/options-*.js`.
+
+Task 12: complete (commits fb49303, review clean, 67 tests total)
+  - Created `src/hooks/use-prayer.ts` (usePrayer hook polls tf:prayer-status every 30s; computes smallest positive delta across all enabled prayer/offset pairs).
+  - Modified `src/popup/App.tsx` to render next-prayer card above PomodoroBar and redirect to prayer-friday.html on Friday prompt.
+  - Implementer noted brief's `res?.shouldShowFridayPrompt` access was rejected by strict TS; applied established codebase pattern from `src/prayer-friday/App.tsx` (`res as { shouldShowFridayPrompt?: boolean } | undefined`).
+
+Task 13: complete (commits cc14730, review clean, 67 tests total)
+  - Added useEffect that scrolls `#prayer` card into view when URL hash is `#prayer`. Verified existing JSX already renders `<Card id={section.id}>`.
+
+Task 14: complete (commits cd79aa6, review clean, 67 tests total + e2e green)
+  - Created `e2e/prayer-friday.spec.ts`. Test passes (1/1).
+  - Implementer noted two commits: initial commit had a Friday-environmental issue (today is Friday 2026-08-21, so the popup self-closes before storage can be set up). Fix commit switched storage setup to use the service worker directly and replaced post-click timeout with `page.close().catch(...)`.
+
+Task 15: complete (commits 4274ef8 + 08e6689, full suite green, all 15 tasks done)
+  - **4274ef8** (test fix): `e2e/extension.spec.ts` was broken because the popup self-redirects on Fridays (today is Friday 2026-08-21). Added a `beforeAll` step that pre-stamps `tf-prayer-state.lastFridayShown` via the service worker so the popup stays open. All 4 e2e tests now green.
+  - **08e6689** (docs): Added "Spiritual accessibility" subsection to README.md, placed between "Reading assistant" and "Extras" to match the existing top-down category structure.
+  - Final verification: `npm run typecheck` clean; `npm test` 67/67 across 8 files; `npm run lint` clean; `npm run build` succeeds; `npm run test:e2e` 4/4 pass.
+
+Plan fully executed. 15/15 tasks complete. All commits land clean via husky pre-commit (tsc + vitest).
+
+Total commit chain: 309d913 → 2508847 → 16093a2 → 6854ac0 → 965e138 → f016d9a → 36f50f1 → 9315b13 → 18ff46e → 641e5d9 → c9bd074 → 81c57d3 → fb49303 → cc14730 → cd79aa6 → 4274ef8 → 08e6689.
