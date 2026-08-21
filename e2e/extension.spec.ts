@@ -24,6 +24,16 @@ test.beforeAll(async () => {
   let [worker] = context.serviceWorkers();
   if (!worker) worker = await context.waitForEvent('serviceworker');
   extensionId = new URL(worker.url()).host;
+
+  // Pre-stamp the prayer Friday prompt so the popup does not self-redirect
+  // to the Friday page when the tests run on a Friday. Tests that exercise
+  // the Friday page directly (`prayer-friday.spec.ts`) reset storage locally.
+  await worker.evaluate(async () => {
+    const today = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const iso = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+    await chrome.storage.local.set({ 'tf-prayer-state': { lastFridayShown: iso } });
+  });
 });
 
 test.afterAll(async () => {
